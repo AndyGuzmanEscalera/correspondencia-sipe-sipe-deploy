@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -46,6 +46,12 @@ class Employee(Base):
         ForeignKey("positions.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # Tipo de contrato institucional. NULL significa "sin especificar": los
+    # funcionarios existentes siguen siendo válidos sin información nueva.
+    contract_type: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
@@ -71,4 +77,11 @@ class Employee(Base):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "contract_type IS NULL OR contract_type IN ('PLANTA','CONSULTOR','EVENTUAL')",
+            name="ck_employees_contract_type",
+        ),
     )

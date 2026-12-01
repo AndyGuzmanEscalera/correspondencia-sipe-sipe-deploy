@@ -1,7 +1,11 @@
 import uuid
 from datetime import datetime
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
+
+ContractType = Literal["PLANTA", "CONSULTOR", "EVENTUAL"]
 
 
 class CodeRequest(BaseModel):
@@ -87,6 +91,7 @@ class EmployeeAdminResponse(BaseModel):
     unit_name: str | None
     position_id: uuid.UUID | None
     position_name: str | None
+    contract_type: ContractType | None
     is_active: bool
     created_at: datetime
     updated_at: datetime
@@ -102,6 +107,7 @@ class CreateEmployeeRequest(BaseModel):
     phone: str | None = Field(default=None, max_length=30)
     unit_id: uuid.UUID
     position_id: uuid.UUID
+    contract_type: ContractType | None = None
 
 
 class UpdateEmployeeRequest(BaseModel):
@@ -112,3 +118,4 @@ class UpdateEmployeeRequest(BaseModel):
     phone: str | None = Field(default=None, max_length=30)
     unit_id: uuid.UUID
     position_id: uuid.UUID
+    contract_type: ContractType | None = None

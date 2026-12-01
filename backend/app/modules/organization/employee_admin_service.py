@@ -34,6 +34,8 @@ class EmployeeAdminService:
         is_active: bool | None,
         unit_id: uuid.UUID | None,
         position_id: uuid.UUID | None,
+        contract_type: str | None,
+        contract_type_unspecified: bool,
         available_for_user: bool = False,
         except_user_id: uuid.UUID | None = None,
     ) -> PaginatedResponse[EmployeeAdminResponse]:
@@ -49,6 +51,10 @@ class EmployeeAdminService:
             query = query.where(Employee.unit_id == unit_id)
         if position_id:
             query = query.where(Employee.position_id == position_id)
+        if contract_type_unspecified:
+            query = query.where(Employee.contract_type.is_(None))
+        elif contract_type is not None:
+            query = query.where(Employee.contract_type == contract_type)
         if search:
             term = f"%{search.strip()}%"
             query = query.where(
@@ -88,6 +94,7 @@ class EmployeeAdminService:
             phone=body.phone.strip() if body.phone else None,
             unit_id=body.unit_id,
             position_id=body.position_id,
+            contract_type=body.contract_type,
             is_active=True,
         )
         apply_audit(row, actor.id, is_create=True)
@@ -115,6 +122,7 @@ class EmployeeAdminService:
         row.phone = body.phone.strip() if body.phone else None
         row.unit_id = body.unit_id
         row.position_id = body.position_id
+        row.contract_type = body.contract_type
         apply_audit(row, actor.id)
         commit_or_conflict(self._db, values={"document_number": document})
         self._db.refresh(row)
@@ -222,6 +230,7 @@ class EmployeeAdminService:
             unit_name=unit_name,
             position_id=row.position_id,
             position_name=position_name,
+            contract_type=row.contract_type,
             is_active=row.is_active,
             created_at=row.created_at,
             updated_at=row.updated_at,
