@@ -1,6 +1,6 @@
 FROM python:3.12-slim-bookworm
-ARG SOURCE_REVISION=f67f01c9149ca094da11e4838988d5c91768a754
-ARG RELEASE_VERSION=qa-f67f01c9149c
+ARG SOURCE_REVISION=fb81a0e2a74ef53215b41c20698c84d3c850bc06
+ARG RELEASE_VERSION=qa-fb81a0e2a74e
 LABEL org.opencontainers.image.source="https://github.com/AndyGuzmanEscalera/correspondencia-sipe-sipe" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" \
       org.opencontainers.image.version="${RELEASE_VERSION}"

@@ -1,8 +1,8 @@
 {
-  "release": "qa-f67f01c9149c",
-  "source_sha": "f67f01c9149ca094da11e4838988d5c91768a754",
-  "alembic_head": "n1b2c3d4e5f6",
-  "build_date": "2026-11-20T20:13:54.1230186+00:00",
-  "status": "validated",
-  "notes": "Runtime validado localmente: empaquetado desde source SHA, 105 tests deploy, Compose config/build y smoke aislado. Sin deploy."
+    "release":  "qa-fb81a0e2a74e",
+    "source_sha":  "fb81a0e2a74ef53215b41c20698c84d3c850bc06",
+    "alembic_head":  "p1b2c3d4e5f6",
+    "build_date":  "2026-12-02T13:17:10.0316220+00:00",
+    "status":  "prepared",
+    "notes":  "Flutter compilado en PC; backend runtime compartido; sin publicaciÃ³n ni deploy."
 }
