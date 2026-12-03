@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -11,6 +10,7 @@ from app.core.security import (
     create_access_token,
     set_refresh_cookie,
 )
+from app.modules.auth.browser_slot import BrowserSlot, cookie_scope
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.schemas import (
     AuthResponse,
@@ -34,6 +34,7 @@ from app.modules.identity.rbac_service import RbacService
 from app.modules.identity.user import User
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+Db = Annotated[Session, Depends(get_db)]
 
 
 def _user_to_brief(user: User) -> dict:
@@ -46,11 +47,11 @@ def _user_to_brief(user: User) -> dict:
     }
 
 
-@router.post("/login", response_model=AuthResponse)
-def login(
+def _login(
     body: LoginRequest,
     response: Response,
-    db: Annotated[Session, Depends(get_db)],
+    db: Session,
+    slot: str | None,
 ) -> AuthResponse:
     user = authenticate_user(db, body.username, body.password)
     if user is None:
@@ -60,10 +61,15 @@ def login(
             detail="Credenciales inválidas",
         )
 
-    access_token, expires_in = create_access_token(user.id)
-    session = create_session(db, user)
+    try:
+        session = create_session(db, user)
+    except UserUnavailableError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Usuario no disponible") from None
+    access_token, expires_in = create_access_token(user.id, session.id)
     raw_refresh = pop_pending_raw_token(session)
-    set_refresh_cookie(response, raw_refresh)
+    response.headers['Cache-Control'] = 'no-store'
+    set_refresh_cookie(response, raw_refresh, scope=cookie_scope(get_settings(), slot))
 
     return AuthResponse(
         access_token=access_token,
@@ -72,14 +78,14 @@ def login(
     )
 
 
-@router.post("/refresh", response_model=RefreshResponse)
-def refresh(
+def _refresh(
     request: Request,
     response: Response,
-    db: Annotated[Session, Depends(get_db)],
+    db: Session,
+    slot: str | None,
 ) -> RefreshResponse:
-    settings = get_settings()
-    raw = request.cookies.get(settings.cookie_name)
+    scope = cookie_scope(get_settings(), slot)
+    raw = request.cookies.get(scope[0])
     if not raw:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -87,7 +93,7 @@ def refresh(
         )
 
     try:
-        user, new_raw = rotate_session_atomically(db, raw)
+        user, new_raw, session_id = rotate_session_atomically(db, raw)
     except InvalidSessionError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -104,26 +110,58 @@ def refresh(
             detail="Usuario no disponible",
         )
 
-    set_refresh_cookie(response, new_raw)
-    access_token, expires_in = create_access_token(user.id)
+    response.headers['Cache-Control'] = 'no-store'
+    set_refresh_cookie(response, new_raw, scope=scope)
+    access_token, expires_in = create_access_token(user.id, session_id)
     return RefreshResponse(access_token=access_token, expires_in=expires_in)
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(
+def _logout(
     request: Request,
     response: Response,
-    db: Annotated[Session, Depends(get_db)],
+    db: Session,
+    slot: str | None,
 ) -> Response:
-    settings = get_settings()
-    raw = request.cookies.get(settings.cookie_name)
+    scope = cookie_scope(get_settings(), slot)
+    raw = request.cookies.get(scope[0])
     if raw:
         session = find_active_session_by_raw(db, raw)
         if session is not None:
             revoke_session(db, session)
-    clear_refresh_cookie(response)
+    response.headers['Cache-Control'] = 'no-store'
+    clear_refresh_cookie(response, scope=scope)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
+
+
+@router.post("/login", response_model=AuthResponse)
+def login(body: LoginRequest, response: Response, db: Db) -> AuthResponse:
+    return _login(body, response, db, None)
+
+
+@router.post("/refresh", response_model=RefreshResponse)
+def refresh(request: Request, response: Response, db: Db) -> RefreshResponse:
+    return _refresh(request, response, db, None)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(request: Request, response: Response, db: Db) -> Response:
+    return _logout(request, response, db, None)
+
+
+@router.post("/tab/{slot}/login", response_model=AuthResponse)
+def browser_login(slot: BrowserSlot, body: LoginRequest, response: Response, db: Db) -> AuthResponse:
+    return _login(body, response, db, slot)
+
+
+@router.post("/tab/{slot}/refresh", response_model=RefreshResponse)
+def browser_refresh(slot: BrowserSlot, request: Request, response: Response, db: Db) -> RefreshResponse:
+    return _refresh(request, response, db, slot)
+
+
+@router.post("/tab/{slot}/logout", status_code=status.HTTP_204_NO_CONTENT)
+def browser_logout(slot: BrowserSlot, request: Request, response: Response, db: Db) -> Response:
+    return _logout(request, response, db, slot)
 
 
 @router.get("/me", response_model=MeResponse)

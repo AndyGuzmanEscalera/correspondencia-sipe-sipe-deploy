@@ -196,6 +196,11 @@ class UserAdminService:
             employee = self._get_active_employee(row.employee_id)
             validate_employee_restoration(self._db, employee)
         row.is_active = is_active
+        if not is_active:
+            from app.modules.auth.service import revoke_user_sessions
+
+            self._db.flush()
+            revoke_user_sessions(self._db, row.id)
         apply_audit(row, actor.id)
         self._db.commit()
         self._db.refresh(row)

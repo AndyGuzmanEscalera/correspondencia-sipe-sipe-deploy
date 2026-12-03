@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import uuid
 from typing import Annotated
 
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import decode_access_token
+from app.modules.auth.models import AuthSession
 from app.modules.identity.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
@@ -54,6 +56,17 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise _unauthorized("Usuario no disponible")
+
+    # Tokens issued before session binding continue to work until JWT expiry.
+    if 'sid' in payload:
+        try:
+            session_id = uuid.UUID(payload['sid'])
+        except (ValueError, TypeError, AttributeError):
+            raise _unauthorized("Token inválido") from None
+        session = db.get(AuthSession, session_id)
+        if (session is None or session.user_id != user_id or session.revoked_at is not None
+                or session.expires_at <= datetime.now(timezone.utc)):
+            raise _unauthorized("Sesión no disponible")
 
     return user
 

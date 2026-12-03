@@ -26,3 +26,12 @@ y diseñar reconciliación. Base sin revisión pero con tablas también se recha
 La consulta pública comparte /api y nunca debe cachearse con datos autenticados.
 COOKIE_SECURE=true requiere HTTPS externo; el smoke HTTP local comprueba headers,
 y login/refresh/logout con un usuario sintético; no sustituye un login de navegador con cookie Secure. Validar HTTPS real en otra fase.
+## Actualización de aislamiento de sesiones
+
+La actualización conserva la revisión Alembic vigente. Primero actualice el
+deployment de Correspondencia y luego el de RRHH. Publique los builds web que
+se sirven por separado después de que ambas API pasen sus healthchecks.
+
+Las sesiones web nuevas usan una cookie HttpOnly con una ruta por pestaña.
+La primera apertura con el nuevo build pide iniciar sesión. Los clientes con
+el protocolo anterior mantienen sus rutas de autenticación durante el cambio.

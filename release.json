@@ -1,8 +1,8 @@
 {
-    "release":  "qa-fb81a0e2a74e",
-    "source_sha":  "fb81a0e2a74ef53215b41c20698c84d3c850bc06",
-    "alembic_head":  "p1b2c3d4e5f6",
-    "build_date":  "2026-12-02T13:17:10.0316220+00:00",
-    "status":  "validated",
-    "notes":  "Validated locally: Flutter web and Compose builds, disposable PostgreSQL migrated through p1b2c3d4e5f6, backend and web proxy healthchecks OK; no server deployment occurred."
+  "release": "qa-5f1cbce8c672",
+  "source_sha": "5f1cbce8c67218ac5a0724b547e4d3dbee2115dc",
+  "alembic_head": "p1b2c3d4e5f6",
+  "build_date": "2026-12-03T10:21:02.8753536-04:00",
+  "status": "validated",
+  "notes": "Validated in Docker Compose and Microsoft Edge with synthetic users: independent tabs and apps, per-tab HttpOnly cookies, renewal, reload, copy of tab storage, per-session expiry and logout, and permissions. Existing Alembic head."
 }

@@ -34,7 +34,7 @@ def needs_rehash(stored_hash: str) -> bool:
         return True
 
 
-def create_access_token(user_id: uuid.UUID) -> tuple[str, int]:
+def create_access_token(user_id: uuid.UUID, session_id: uuid.UUID | None = None) -> tuple[str, int]:
     settings = get_settings()
     now = datetime.now(timezone.utc)
     exp = now + timedelta(minutes=settings.access_token_ttl_minutes)
@@ -46,6 +46,8 @@ def create_access_token(user_id: uuid.UUID) -> tuple[str, int]:
         "iss": settings.jwt_issuer,
         "aud": settings.jwt_audience,
     }
+    if session_id is not None:
+        payload['sid'] = str(session_id)
     token = jwt.encode(payload, settings.jwt_access_secret, algorithm="HS256")
     return token, settings.access_token_ttl_minutes * 60
 
@@ -87,24 +89,26 @@ def hash_refresh_token(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def set_refresh_cookie(response: Response, raw_token: str) -> None:
+def set_refresh_cookie(response: Response, raw_token: str, *, scope: tuple[str, str] | None = None) -> None:
     settings = get_settings()
+    name, path = scope or (settings.cookie_name, settings.cookie_path)
     response.set_cookie(
-        key=settings.cookie_name,
+        key=name,
         value=raw_token,
         max_age=settings.refresh_token_ttl_days * 24 * 60 * 60,
-        path=settings.cookie_path,
+        path=path,
         httponly=True,
         secure=settings.cookie_secure,
         samesite=settings.cookie_samesite,
     )
 
 
-def clear_refresh_cookie(response: Response) -> None:
+def clear_refresh_cookie(response: Response, *, scope: tuple[str, str] | None = None) -> None:
     settings = get_settings()
+    name, path = scope or (settings.cookie_name, settings.cookie_path)
     response.delete_cookie(
-        key=settings.cookie_name,
-        path=settings.cookie_path,
+        key=name,
+        path=path,
         httponly=True,
         secure=settings.cookie_secure,
         samesite=settings.cookie_samesite,

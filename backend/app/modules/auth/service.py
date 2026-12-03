@@ -1,6 +1,7 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -53,6 +54,11 @@ def authenticate_user(
 
 
 def create_session(db: Session, user: User) -> AuthSession:
+    # Serialize creation with deactivation so it cannot miss a newly opened session.
+    active = db.scalar(select(User.id).where(User.id == user.id, User.is_active.is_(True))
+                       .with_for_update(read=True))
+    if active is None:
+        raise UserUnavailableError("Usuario no disponible")
     settings = get_settings()
     raw, digest = generate_refresh_token()
     now = datetime.now(timezone.utc)
@@ -86,7 +92,7 @@ def find_active_session_by_raw(db: Session, raw: str) -> AuthSession | None:
     ).scalar_one_or_none()
 
 
-def rotate_session_atomically(db: Session, raw: str) -> tuple[User, str]:
+def rotate_session_atomically(db: Session, raw: str) -> tuple[User, str, uuid.UUID]:
     """Validate, lock, and rotate a refresh session in a single transaction.
 
     Uses SELECT ... FOR UPDATE (via SQLAlchemy with_for_update()) to ensure
@@ -94,7 +100,7 @@ def rotate_session_atomically(db: Session, raw: str) -> tuple[User, str]:
     succeed: the second one waits for the first to commit, then re-reads
     and finds the now-revoked/invalidated session.
 
-    Returns (user, new_raw_token) on success.
+    Returns (user, new_raw_token, session_id) on success.
     Raises:
         InvalidSessionError  - cookie missing / session not found / revoked
         ExpiredSessionError  - session.expires_at < now
@@ -129,9 +135,9 @@ def rotate_session_atomically(db: Session, raw: str) -> tuple[User, str]:
     session.refresh_token_hash = new_digest
     session.last_used_at = datetime.now(timezone.utc)
     # IMPORTANT: expires_at is NOT modified. Refresh TTL is absolute.
+    session_id = session.id
     db.commit()
-    db.refresh(session)
-    return user, new_raw
+    return user, new_raw, session_id
 
 
 def revoke_session(db: Session, session: AuthSession) -> None:
@@ -139,3 +145,9 @@ def revoke_session(db: Session, session: AuthSession) -> None:
         return
     session.revoked_at = datetime.now(timezone.utc)
     db.commit()
+
+
+def revoke_user_sessions(db: Session, user_id: uuid.UUID) -> None:
+    db.execute(update(AuthSession).where(
+        AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None)
+    ).values(revoked_at=datetime.now(timezone.utc)))
